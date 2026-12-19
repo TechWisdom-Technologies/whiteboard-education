@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTableData, useInsertRow, useUpdateRow } from "@/hooks/useSupabaseData";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
@@ -150,6 +151,7 @@ const cleanEntryRequirements = (reqs: any): Record<string, string> => {
 
 export default function AdminCourseForm({ initialData, onCancel, onSuccess }: AdminCourseFormProps) {
   const isEditing = !!initialData;
+  const queryClient = useQueryClient();
   const insertRow = useInsertRow("courses");
   const updateRow = useUpdateRow("courses");
   const { data: universities } = useTableData("universities", { orderBy: "name" });
@@ -159,6 +161,11 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
   const [isAddingDept, setIsAddingDept] = useState(false);
   const [newDeptName, setNewDeptName] = useState("");
   const [isCreatingDept, setIsCreatingDept] = useState(false);
+
+  const [isEditingDept, setIsEditingDept] = useState(false);
+  const [editingDeptOriginalName, setEditingDeptOriginalName] = useState("");
+  const [editDeptName, setEditDeptName] = useState("");
+  const [isUpdatingDept, setIsUpdatingDept] = useState(false);
 
   const [form, setForm] = useState({
     title: "",
@@ -327,9 +334,10 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
     return [];
   }, [selectedUni]);
 
-  // Merge default study areas, departments table records, and current form value
+  // Merge default study areas (fallback when departments table is empty), departments table records, and current form value
   const allDepartments = useMemo(() => {
-    const set = new Set<string>(STUDY_AREAS);
+    const hasDbDepts = Array.isArray(deptData) && deptData.length > 0;
+    const set = new Set<string>(hasDbDepts ? [] : STUDY_AREAS);
     if (deptData && Array.isArray(deptData)) {
       deptData.forEach((d: any) => {
         if (d.name && typeof d.name === "string" && d.name.trim()) {
@@ -365,6 +373,73 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
       toast.error(`Failed to add department: ${err.message || err}`);
     } finally {
       setIsCreatingDept(false);
+    }
+  };
+
+  const handleUpdateDepartment = async () => {
+    const oldName = editingDeptOriginalName.trim();
+    const trimmed = editDeptName.trim();
+    if (!trimmed) {
+      toast.error("Please enter a department name");
+      return;
+    }
+    if (trimmed === oldName) {
+      setIsEditingDept(false);
+      setEditDeptName("");
+      setEditingDeptOriginalName("");
+      return;
+    }
+
+    const duplicate = allDepartments.find(
+      (d) => d.toLowerCase() === trimmed.toLowerCase() && d !== oldName
+    );
+    if (duplicate) {
+      toast.error(`Department "${duplicate}" already exists`);
+      return;
+    }
+
+    setIsUpdatingDept(true);
+    try {
+      const existingDept = (deptData || []).find(
+        (d: any) => (d.name || "").trim() === oldName
+      );
+
+      if (existingDept?.id) {
+        const { error: deptErr } = await supabase
+          .from("departments")
+          .update({ name: trimmed, updated_at: new Date().toISOString() })
+          .eq("id", existingDept.id);
+        if (deptErr) throw deptErr;
+      } else {
+        const { error: insertErr } = await supabase
+          .from("departments")
+          .insert({ name: trimmed });
+        if (insertErr) {
+          console.warn("Could not save renamed department to departments table:", insertErr);
+        }
+      }
+
+      // Sync existing courses that reference the previous department name
+      const { error: coursesErr } = await supabase
+        .from("courses")
+        .update({ category: trimmed })
+        .eq("category", oldName);
+      if (coursesErr) throw coursesErr;
+
+      setForm(prev => ({ ...prev, category: trimmed }));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["departments"] }),
+        queryClient.invalidateQueries({ queryKey: ["courses"] }),
+      ]);
+
+      setIsEditingDept(false);
+      setEditDeptName("");
+      setEditingDeptOriginalName("");
+      toast.success(`Department updated from "${oldName}" to "${trimmed}"`);
+    } catch (err: any) {
+      toast.error(`Failed to update department: ${err.message || err}`);
+    } finally {
+      setIsUpdatingDept(false);
     }
   };
 
@@ -746,6 +821,50 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
                   Cancel
                 </Button>
               </div>
+            ) : isEditingDept ? (
+              <div className="flex items-center gap-2 animate-in fade-in duration-150">
+                <Input
+                  value={editDeptName}
+                  onChange={(e) => setEditDeptName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleUpdateDepartment();
+                    } else if (e.key === "Escape") {
+                      setIsEditingDept(false);
+                      setEditDeptName("");
+                      setEditingDeptOriginalName("");
+                    }
+                  }}
+                  placeholder="Edit department name..."
+                  className="h-10 text-sm bg-white"
+                  autoFocus
+                  disabled={isUpdatingDept}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleUpdateDepartment}
+                  disabled={isUpdatingDept || !editDeptName.trim()}
+                  className="h-10 px-4 text-xs font-semibold"
+                >
+                  {isUpdatingDept ? "Saving..." : "Save"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsEditingDept(false);
+                    setEditDeptName("");
+                    setEditingDeptOriginalName("");
+                  }}
+                  disabled={isUpdatingDept}
+                  className="h-10 px-3 shrink-0 text-xs"
+                >
+                  Cancel
+                </Button>
+              </div>
             ) : (
               <div className="flex gap-2 items-center">
                 <Select
@@ -753,7 +872,7 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
                   onValueChange={(val) => setForm(prev => ({ ...prev, category: val }))}
                   modal={false}
                 >
-                  <SelectTrigger className="w-full rounded-md border border-input bg-background px-3 h-10 text-sm">
+                  <SelectTrigger className="flex-1 min-w-0 rounded-md border border-input bg-background px-3 h-10 text-sm">
                     <SelectValue placeholder="Select Department / Study Area..." />
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
@@ -762,6 +881,26 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
                     ))}
                   </SelectContent>
                 </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (!form.category) {
+                      toast.error("Please select a department to edit");
+                      return;
+                    }
+                    setEditingDeptOriginalName(form.category);
+                    setEditDeptName(form.category);
+                    setIsEditingDept(true);
+                  }}
+                  disabled={!form.category}
+                  className="h-10 px-3 text-xs shrink-0 whitespace-nowrap"
+                  title={form.category ? `Edit "${form.category}"` : "Select a department to edit"}
+                >
+                  <Pencil className="h-3.5 w-3.5 mr-1" />
+                  Edit
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
