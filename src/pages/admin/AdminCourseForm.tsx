@@ -167,6 +167,10 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
   const [editDeptName, setEditDeptName] = useState("");
   const [isUpdatingDept, setIsUpdatingDept] = useState(false);
 
+  const [isDeletingDept, setIsDeletingDept] = useState(false);
+  const [deletingDeptName, setDeletingDeptName] = useState("");
+  const [isDeletingDeptLoading, setIsDeletingDeptLoading] = useState(false);
+
   const [form, setForm] = useState({
     title: "",
     university_id: "",
@@ -440,6 +444,50 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
       toast.error(`Failed to update department: ${err.message || err}`);
     } finally {
       setIsUpdatingDept(false);
+    }
+  };
+
+  const handleDeleteDepartment = async () => {
+    const targetName = deletingDeptName.trim();
+    if (!targetName) return;
+
+    setIsDeletingDeptLoading(true);
+    try {
+      const existingDept = (deptData || []).find(
+        (d: any) => (d.name || "").trim() === targetName
+      );
+
+      if (existingDept?.id) {
+        const { error: deptErr } = await supabase
+          .from("departments")
+          .delete()
+          .eq("id", existingDept.id);
+        if (deptErr) throw deptErr;
+      }
+
+      // Clear category from any courses currently using this deleted department
+      const { error: coursesErr } = await supabase
+        .from("courses")
+        .update({ category: null })
+        .eq("category", targetName);
+      if (coursesErr) throw coursesErr;
+
+      if (form.category === targetName) {
+        setForm(prev => ({ ...prev, category: "" }));
+      }
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["departments"] }),
+        queryClient.invalidateQueries({ queryKey: ["courses"] }),
+      ]);
+
+      setIsDeletingDept(false);
+      setDeletingDeptName("");
+      toast.success(`Department "${targetName}" deleted`);
+    } catch (err: any) {
+      toast.error(`Failed to delete department: ${err.message || err}`);
+    } finally {
+      setIsDeletingDeptLoading(false);
     }
   };
 
@@ -776,11 +824,11 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
             </Select>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2.5 md:col-span-2">
             <Label className="text-[13px] font-semibold text-gray-700">Department / Study Area</Label>
 
             {isAddingDept ? (
-              <div className="flex items-center gap-2 animate-in fade-in duration-150">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 animate-in fade-in duration-150">
                 <Input
                   value={newDeptName}
                   onChange={(e) => setNewDeptName(e.target.value)}
@@ -794,35 +842,37 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
                     }
                   }}
                   placeholder="Type new department (e.g. Hospitality & Tourism)..."
-                  className="h-10 text-sm bg-white"
+                  className="h-10 text-sm bg-white flex-1"
                   autoFocus
                   disabled={isCreatingDept}
                 />
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleCreateDepartment}
-                  disabled={isCreatingDept || !newDeptName.trim()}
-                  className="h-10 px-4 text-xs font-semibold"
-                >
-                  {isCreatingDept ? "Adding..." : "Add"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsAddingDept(false);
-                    setNewDeptName("");
-                  }}
-                  disabled={isCreatingDept}
-                  className="h-10 px-3 shrink-0 text-xs"
-                >
-                  Cancel
-                </Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleCreateDepartment}
+                    disabled={isCreatingDept || !newDeptName.trim()}
+                    className="h-10 px-4 text-xs font-semibold"
+                  >
+                    {isCreatingDept ? "Adding..." : "Add"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsAddingDept(false);
+                      setNewDeptName("");
+                    }}
+                    disabled={isCreatingDept}
+                    className="h-10 px-4 shrink-0 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </div>
             ) : isEditingDept ? (
-              <div className="flex items-center gap-2 animate-in fade-in duration-150">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 animate-in fade-in duration-150">
                 <Input
                   value={editDeptName}
                   onChange={(e) => setEditDeptName(e.target.value)}
@@ -837,38 +887,71 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
                     }
                   }}
                   placeholder="Edit department name..."
-                  className="h-10 text-sm bg-white"
+                  className="h-10 text-sm bg-white flex-1"
                   autoFocus
                   disabled={isUpdatingDept}
                 />
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleUpdateDepartment}
-                  disabled={isUpdatingDept || !editDeptName.trim()}
-                  className="h-10 px-4 text-xs font-semibold"
-                >
-                  {isUpdatingDept ? "Saving..." : "Save"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setIsEditingDept(false);
-                    setEditDeptName("");
-                    setEditingDeptOriginalName("");
-                  }}
-                  disabled={isUpdatingDept}
-                  className="h-10 px-3 shrink-0 text-xs"
-                >
-                  Cancel
-                </Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleUpdateDepartment}
+                    disabled={isUpdatingDept || !editDeptName.trim()}
+                    className="h-10 px-4 text-xs font-semibold"
+                  >
+                    {isUpdatingDept ? "Saving..." : "Save"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsEditingDept(false);
+                      setEditDeptName("");
+                      setEditingDeptOriginalName("");
+                    }}
+                    disabled={isUpdatingDept}
+                    className="h-10 px-4 shrink-0 text-xs"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : isDeletingDept ? (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50/70 px-4 py-2 min-h-[42px] animate-in fade-in duration-150">
+                <span className="text-xs font-medium text-red-700">
+                  Delete &ldquo;{deletingDeptName}&rdquo;? Courses using it will be unassigned.
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    onClick={handleDeleteDepartment}
+                    disabled={isDeletingDeptLoading}
+                    className="h-8 px-4 text-xs font-semibold"
+                  >
+                    {isDeletingDeptLoading ? "Deleting..." : "Delete"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setIsDeletingDept(false);
+                      setDeletingDeptName("");
+                    }}
+                    disabled={isDeletingDeptLoading}
+                    className="h-8 px-4 text-xs bg-white"
+                  >
+                    Cancel
+                  </Button>
+                </div>
               </div>
             ) : (
-              <div className="flex gap-2 items-center">
+              <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
                 <Select
-                  value={form.category || undefined}
+                  value={form.category || ""}
                   onValueChange={(val) => setForm(prev => ({ ...prev, category: val }))}
                   modal={false}
                 >
@@ -881,37 +964,59 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
                     ))}
                   </SelectContent>
                 </Select>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (!form.category) {
-                      toast.error("Please select a department to edit");
-                      return;
-                    }
-                    setEditingDeptOriginalName(form.category);
-                    setEditDeptName(form.category);
-                    setIsEditingDept(true);
-                  }}
-                  disabled={!form.category}
-                  className="h-10 px-3 text-xs shrink-0 whitespace-nowrap"
-                  title={form.category ? `Edit "${form.category}"` : "Select a department to edit"}
-                >
-                  <Pencil className="h-3.5 w-3.5 mr-1" />
-                  Edit
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsAddingDept(true)}
-                  className="h-10 px-3 text-xs shrink-0 whitespace-nowrap"
-                  title="Add a new department"
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  Add New
-                </Button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (!form.category) {
+                        toast.error("Please select a department to edit");
+                        return;
+                      }
+                      setEditingDeptOriginalName(form.category);
+                      setEditDeptName(form.category);
+                      setIsEditingDept(true);
+                    }}
+                    disabled={!form.category}
+                    className="h-10 px-3.5 text-xs shrink-0 whitespace-nowrap"
+                    title={form.category ? `Edit "${form.category}"` : "Select a department to edit"}
+                  >
+                    <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      if (!form.category) {
+                        toast.error("Please select a department to delete");
+                        return;
+                      }
+                      setDeletingDeptName(form.category);
+                      setIsDeletingDept(true);
+                    }}
+                    disabled={!form.category}
+                    className="h-10 px-3.5 text-xs shrink-0 whitespace-nowrap text-red-600 hover:text-red-700 hover:bg-red-50 hover:border-red-200 disabled:text-muted-foreground disabled:hover:bg-transparent"
+                    title={form.category ? `Delete "${form.category}"` : "Select a department to delete"}
+                    aria-label="Delete selected department"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                    Delete
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsAddingDept(true)}
+                    className="h-10 px-3.5 text-xs shrink-0 whitespace-nowrap"
+                    title="Add a new department"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1.5" />
+                    Add New
+                  </Button>
+                </div>
               </div>
             )}
           </div>
