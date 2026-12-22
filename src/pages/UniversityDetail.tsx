@@ -26,7 +26,7 @@ import { toast } from "sonner";
 import { useCourseCompare } from "@/contexts/CourseCompareContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { mergePriorityUniversities, ALL_PRIORITY_UNIVERSITIES } from "@/lib/universityPriority";
-import { matchesCourseDepartment, COURSE_LIST_SELECT, getCourseTuitionFee } from "@/lib/courseFilters";
+import { STUDY_AREAS, matchesCourseDepartment, COURSE_LIST_SELECT, getCourseTuitionFee } from "@/lib/courseFilters";
 
 const LOGOS: Record<string, string> = {
   "Multimedia University Malaysia (MMU)": "https://en.your-uni.com/assets/images/university/mmu-university.webp",
@@ -235,6 +235,7 @@ export default function UniversityDetail() {
   const { data: liveU = [], isLoading } = useTableData("universities");
   const { data: liveC = [] } = useTableData("courses", { select: COURSE_LIST_SELECT });
   const { data: liveA = [] } = useTableData("accommodations");
+  const { data: deptData = [] } = useTableData("departments", { orderBy: "name" });
   const { addCourse, removeCourse, isComparing, compareList } = useCourseCompare();
 
   const baseUnis = liveU.length > 0 ? liveU : (mockU as any[]);
@@ -373,11 +374,26 @@ export default function UniversityDetail() {
   const paged = filtered.slice((cPage - 1) * itemsPerPage, cPage * itemsPerPage);
   const totalP = Math.ceil(filtered.length / itemsPerPage);
 
-  // Take categories directly from the same logic used in "Courses and Fees" section
+  // Include all departments from DB (or STUDY_AREAS fallback) plus any categories present on courses
   const categories = useMemo(() => {
-    const unique = new Set(uniCourses.map((c: any) => categoryKey(c.title)));
-    return CATEGORY_ORDER.filter(cat => unique.has(cat));
-  }, [uniCourses]);
+    const hasDbDepts = Array.isArray(deptData) && deptData.length > 0;
+    const set = new Set<string>(hasDbDepts ? [] : STUDY_AREAS);
+    if (deptData && Array.isArray(deptData)) {
+      deptData.forEach((d: any) => {
+        if (d.name && typeof d.name === "string" && d.name.trim()) {
+          set.add(d.name.trim());
+        }
+      });
+    }
+    if (courses && Array.isArray(courses)) {
+      courses.forEach((c: any) => {
+        if (c.category && typeof c.category === "string" && c.category.trim()) {
+          set.add(c.category.trim());
+        }
+      });
+    }
+    return Array.from(set).sort();
+  }, [deptData, courses]);
   const levels = useMemo(() => {
     return [...new Set(uniCourses.map((c: any) => {
       const titleLower = c.title?.toLowerCase() || "";
@@ -830,9 +846,9 @@ if (isLoading) return <div className="min-h-screen flex flex-col bg-white"><Mega
                     <div className="w-full md:flex-1">
                       <Select value={tempCategory} onValueChange={setTempCategory}>
                         <SelectTrigger className="w-full bg-white border border-gray-300 h-11 rounded-lg text-gray-500"><SelectValue placeholder="All Category" /></SelectTrigger>
-                        <SelectContent>
+                        <SelectContent className="max-h-72">
                           <SelectItem value="all">All Category</SelectItem>
-                          {categories.map(cat => <SelectItem key={cat} value={cat.toLowerCase()}>{cat}</SelectItem>)}
+                          {categories.map(cat => <SelectItem key={cat} value={cat}>{cat}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>
