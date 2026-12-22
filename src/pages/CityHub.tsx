@@ -9,7 +9,7 @@ import {
 } from "@/data/mockData";
 import { useTableData } from "@/hooks/useSupabaseData";
 import { COURSE_LIST_SELECT } from "@/lib/courseFilters";
-import { generateSlug } from "@/lib/utils";
+import { generateSlug, getCoursePath } from "@/lib/utils";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -329,7 +329,7 @@ export default function CityHub() {
               {cityCourses.slice(0, 6).map((course: any) => {
                 const uni = universities.find((u: any) => String(u.id) === String(course.university_id));
                 return (
-                  <Link key={course.id} to={`/courses/${generateSlug(course.title)}`}>
+                  <Link key={course.id} to={getCoursePath(course)}>
                     <Card className="group hover:shadow-lg transition-all duration-300 hover:-translate-y-1 h-full">
                       <CardContent className="p-5 space-y-3">
                         <Badge variant="secondary" className="text-xs">{course.degree_level}</Badge>

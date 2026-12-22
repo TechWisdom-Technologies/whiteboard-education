@@ -5,7 +5,7 @@ import { PublicFooter } from "@/components/public/PublicFooter";
 import { useTableData } from "@/hooks/useSupabaseData";
 import { useCourseCompare } from "@/contexts/CourseCompareContext";
 import { toast } from "sonner";
-import { getActiveIntake, generateSlug } from "@/lib/utils";
+import { getActiveIntake, getCoursePath } from "@/lib/utils";
 import { matchesCourseDepartment, matchesCourseLevel, COURSE_LIST_SELECT } from "@/lib/courseFilters";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -437,7 +437,7 @@ export default function Courses2() {
                         <div className="grid grid-cols-1 md:grid-cols-[160px_1fr] lg:grid-cols-[180px_1fr_180px] gap-6 lg:gap-8 items-center lg:items-start">
                           {/* Left: Logo */}
                           <Link
-                            to={`/courses/${generateSlug(c.title)}`}
+                            to={getCoursePath(c)}
                             className="w-full h-[100px] flex items-center justify-center overflow-hidden border border-gray-100 rounded-2xl p-2"
                           >
                             {uni && (uni.logo_url || UNIVERSITY_LOGOS[uni.name]) ? (
@@ -453,7 +453,7 @@ export default function Courses2() {
 
                           {/* Middle: Info */}
                           <div className="min-w-0 flex flex-col justify-center space-y-3 md:col-span-1 lg:col-span-1">
-                            <Link to={`/courses/${generateSlug(c.title)}`}>
+                            <Link to={getCoursePath(c)}>
                               <h3 className="font-semibold hover:text-[#2F4F97] transition-colors text-[18px] md:text-[20px] text-[#1E293B] leading-tight mb-1">
                                 {c.title}
                               </h3>
@@ -518,7 +518,7 @@ export default function Courses2() {
 
                               Apply Now
                             </Button>
-                            <Link to={`/courses/${generateSlug(c.title)}`} className="block w-full">
+                            <Link to={getCoursePath(c)} className="block w-full">
                               <Button
                                 className="w-full h-10 font-bold"
                               >

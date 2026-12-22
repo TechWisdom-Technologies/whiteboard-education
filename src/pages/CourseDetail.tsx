@@ -7,7 +7,7 @@ import { useTableData } from "@/hooks/useSupabaseData";
 import { supabase } from "@/integrations/supabase/client";
 import { COURSE_LIST_SELECT, COURSE_DETAIL_SELECT } from "@/lib/courseFilters";
 import { courses as mockCourses, universities as mockUniversities } from "@/data/mockData";
-import { getActiveIntake, generateSlug } from "@/lib/utils";
+import { getActiveIntake, generateSlug, extractCourseIdFromParam } from "@/lib/utils";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,43 +29,52 @@ export default function CourseDetail() {
   const [isScrolledPastHero, setIsScrolledPastHero] = useState(false);
   const [singleCourse, setSingleCourse] = useState<any | null>(null);
 
+  const { uuid, exactId, slugOnly } = extractCourseIdFromParam(courseId);
+
   useEffect(() => {
     if (!courseId) return;
-    if (singleCourse && (String(singleCourse.id) === String(courseId) || generateSlug(singleCourse.title) === courseId)) {
+    if (
+      singleCourse &&
+      (exactId ? String(singleCourse.id) === String(exactId) : generateSlug(singleCourse.title) === slugOnly)
+    ) {
       return;
     }
+    setSingleCourse(null);
     let isMounted = true;
     const fetchSingle = async () => {
       try {
-        // 1. Match by Supabase UUID
-        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseId);
-        if (isUUID) {
-          const { data } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).eq("id", courseId).maybeSingle();
+        // 1. Match by extracted Supabase UUID (covers both /courses/:uuid and /courses/:slug--:uuid)
+        if (uuid) {
+          const { data } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).eq("id", uuid).maybeSingle();
           if (isMounted && data) {
             setSingleCourse(data);
             return;
           }
         }
 
-        // 2. Match numeric ID (legacy mock data)
-        if (/^\d+$/.test(courseId)) {
-          const { data } = await (supabase.from("courses") as any).select(COURSE_DETAIL_SELECT).eq("id", courseId).maybeSingle();
+        // 2. Match exact numeric/string ID (legacy mock data or --id suffix)
+        if (exactId && /^\d+$/.test(exactId)) {
+          const { data } = await (supabase.from("courses") as any).select(COURSE_DETAIL_SELECT).eq("id", exactId).maybeSingle();
           if (isMounted && data) {
             setSingleCourse(data);
             return;
           }
         }
 
-        // 3. Match title directly
-        const clean = courseId.replace(/-/g, " ");
-        const { data: titleMatch } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).ilike("title", clean).maybeSingle();
-        if (isMounted && titleMatch) {
-          setSingleCourse(titleMatch);
-          return;
+        // 3. Legacy slug-only URL fallback: match title directly (limit 1 prevents 406 on shared titles)
+        if (!exactId && slugOnly) {
+          const clean = slugOnly.replace(/-/g, " ");
+          const { data: titleMatch } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).ilike("title", clean).limit(1).maybeSingle();
+          if (isMounted && titleMatch) {
+            setSingleCourse(titleMatch);
+            return;
+          }
         }
 
-        // 4. If slug stripped special characters (e.g. "Hons"), find ID from liveCourses list
-        const matchedFromList = liveCourses.find((c: any) => generateSlug(c.title) === courseId || String(c.id) === String(courseId));
+        // 4. Fallback from loaded courses list by exactId or legacy slug
+        const matchedFromList = exactId
+          ? liveCourses.find((c: any) => String(c.id) === String(exactId))
+          : liveCourses.find((c: any) => generateSlug(c.title) === slugOnly);
         if (matchedFromList?.id) {
           const { data: fullById } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).eq("id", matchedFromList.id).maybeSingle();
           if (isMounted && fullById) {
@@ -79,9 +88,13 @@ export default function CourseDetail() {
     };
     fetchSingle();
     return () => { isMounted = false; };
-  }, [courseId, liveCourses]);
+  }, [courseId, uuid, exactId, slugOnly, liveCourses]);
 
-  const course = singleCourse || courses.find((c: any) => generateSlug(c.title) === courseId || String(c.id) === String(courseId));
+  const course =
+    singleCourse ||
+    (exactId
+      ? courses.find((c: any) => String(c.id) === String(exactId))
+      : courses.find((c: any) => generateSlug(c.title) === slugOnly));
   const uni = course ? universities.find((u: any) => String(u.id) === String(course.university_id)) : null;
 
   useEffect(() => {

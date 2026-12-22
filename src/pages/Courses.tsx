@@ -8,7 +8,7 @@ import { useTableData } from "@/hooks/useSupabaseData";
 import { useCourseCompare } from "@/contexts/CourseCompareContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { toast } from "sonner";
-import { generateSlug } from "@/lib/utils";
+import { getCoursePath } from "@/lib/utils";
 import { getActiveIntake } from "@/lib/utils";
 import { matchesCourseDepartment, matchesCourseLevel, COURSE_LIST_SELECT, getCourseTuitionFee } from "@/lib/courseFilters";
 import { Input } from "@/components/ui/input";
@@ -647,7 +647,7 @@ export default function Courses() {
                           {/* Left: Logo & Compare Button (Mobile) */}
                           <div className="w-[100px] md:w-[170px] lg:w-[200px] shrink-0 flex flex-col items-center justify-between gap-3 mt-1 lg:mt-0">
                             <Link
-                              to={`/courses/${generateSlug(c.title)}`}
+                              to={getCoursePath(c)}
                               className="w-full h-[100px] md:h-[110px] flex items-center justify-center overflow-hidden shrink-0"
                             >
                               {uni && (uni.logo_url || UNIVERSITY_LOGOS[uni.name]) ? (
@@ -688,7 +688,7 @@ export default function Courses() {
                           <div className="flex-1 min-w-0 flex flex-col justify-between lg:flex-row lg:items-center gap-4 lg:gap-8">
                             {/* Middle: Info */}
                             <div className="min-w-0 flex flex-col justify-center space-y-4">
-                              <Link to={`/courses/${generateSlug(c.title)}`}>
+                              <Link to={getCoursePath(c)}>
                                 <h3 className="font-medium hover:text-[#2F4F97] transition-colors text-[17px] md:text-[18px] text-[#1E293B] leading-tight mb-1">
                                   {c.title}
                                 </h3>
@@ -762,7 +762,7 @@ export default function Courses() {
                               >
                                 Apply Now
                               </Button>
-                              <Link to={`/courses/${generateSlug(c.title)}`} className="block">
+                              <Link to={getCoursePath(c)} className="block">
                                 <Button
                                   variant="outline"
                                   className="border-[#1E293B] rounded-xl h-10 px-3 text-[13px] font-medium w-[110px] lg:w-full hover:bg-[#2F4F97] hover:border-[#2F4F97] hover:text-white transition-colors"

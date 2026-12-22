@@ -4,7 +4,7 @@ import { MegaMenu } from "@/components/public/MegaMenu";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { useTableData } from "@/hooks/useSupabaseData";
 import { universities as mockU, courses as mockC, accommodations as mockA } from "@/data/mockData";
-import { getActiveIntake, generateSlug } from "@/lib/utils";
+import { getActiveIntake, generateSlug, getCoursePath } from "@/lib/utils";
 import { useCurrency } from "@/contexts/CurrencyContext";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -621,7 +621,7 @@ if (isLoading) return <div className="min-h-screen flex flex-col bg-white"><Mega
                                   return (
                                     <tr key={c.id} className="border-b border-gray-200 last:border-0 hover:bg-gray-50/50 transition-colors">
                                       <td className="px-3 md:px-6 py-3 md:py-4">
-                                        <Link to={`/courses/${generateSlug(c.title)}`} className="text-black hover:text-[#2F4F97] transition-colors">
+                                        <Link to={getCoursePath(c)} className="text-black hover:text-[#2F4F97] transition-colors">
                                           {c.title}
                                         </Link>
                                       </td>
@@ -900,7 +900,7 @@ if (isLoading) return <div className="min-h-screen flex flex-col bg-white"><Mega
                   <div className="flex flex-col md:flex-row justify-between items-start gap-6">
                       {/* Left: Info Section */}
                       <div className="flex-1 space-y-4">
-                        <Link to={`/courses/${generateSlug(c.title)}`} className="text-[18px] font-medium text-[#1E293B] hover:text-[#2F4F97] transition-colors block">
+                        <Link to={getCoursePath(c)} className="text-[18px] font-medium text-[#1E293B] hover:text-[#2F4F97] transition-colors block">
                           {c.title}
                         </Link>
                         

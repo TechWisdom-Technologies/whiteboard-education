@@ -36,3 +36,50 @@ export function generateSlug(text: string | undefined | null): string {
     // Remove leading and trailing hyphens
     .replace(/^-+|-+$/g, '');
 }
+
+/**
+ * Builds an unambiguous course detail URL containing both the readable title slug and the course ID
+ * so courses with identical titles across different universities never collide.
+ */
+export function getCoursePath(course: { id?: string | number | null; title?: string | null }): string {
+  const slug = generateSlug(course?.title);
+  const id = course?.id !== undefined && course?.id !== null ? String(course.id).trim() : "";
+  if (id) {
+    return slug ? `/courses/${slug}--${id}` : `/courses/${id}`;
+  }
+  return `/courses/${slug}`;
+}
+
+/**
+ * Extracts the exact course ID (UUID, `--id` suffix, or numeric ID) from `/courses/:courseId`,
+ * while preserving `slugOnly` as a backward-compatible fallback for legacy slug-only URLs.
+ */
+export function extractCourseIdFromParam(courseIdParam: string | undefined): {
+  uuid: string | null;
+  exactId: string | null;
+  slugOnly: string;
+} {
+  if (!courseIdParam) {
+    return { uuid: null, exactId: null, slugOnly: "" };
+  }
+
+  const uuidMatch = courseIdParam.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+  if (uuidMatch) {
+    const uuid = uuidMatch[1];
+    return { uuid, exactId: uuid, slugOnly: courseIdParam };
+  }
+
+  const sepIdx = courseIdParam.lastIndexOf("--");
+  if (sepIdx !== -1) {
+    const rawId = courseIdParam.slice(sepIdx + 2).trim();
+    if (rawId) {
+      return { uuid: null, exactId: rawId, slugOnly: courseIdParam.slice(0, sepIdx) };
+    }
+  }
+
+  if (/^\d+$/.test(courseIdParam)) {
+    return { uuid: null, exactId: courseIdParam, slugOnly: courseIdParam };
+  }
+
+  return { uuid: null, exactId: null, slugOnly: courseIdParam };
+}

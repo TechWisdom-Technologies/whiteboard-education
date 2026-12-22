@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, ArrowRight, GraduationCap, Trophy, CheckCircle, MapPin, BookOpen, FileText, Globe2, Building2, Check, Search, RotateCcw, Briefcase, Cog, Monitor, HeartPulse, Palette, Microscope, Scale, ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
-import { generateSlug } from "@/lib/utils";
+import { getCoursePath } from "@/lib/utils";
 import { GlobalBreadcrumbs } from "@/components/public/GlobalBreadcrumbs";
 import { UNIVERSITY_LOGOS, FIELD_KEYWORDS } from "./Universities";
 
@@ -648,7 +648,7 @@ export default function EligibilityWizard() {
                               {matchedCourses.map((c: any) => (
                                 <Link 
                                   key={c.id} 
-                                  to={`/courses/${generateSlug(c.title)}`}
+                                  to={getCoursePath(c)}
                                   className="group flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-white border border-gray-200 hover:border-[#2F4F97]/30 hover:shadow-sm transition-all block"
                                 >
                                   <div className="flex-1 pr-4">
