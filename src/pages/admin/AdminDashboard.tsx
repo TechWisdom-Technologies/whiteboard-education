@@ -147,11 +147,11 @@ export default function AdminDashboard() {
         const headers = { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` };
 
         const [uniRes, courseRes, partnerRes, studentRes, blogRes, partnerLookupRes, appsRes] = await Promise.all([
-          supabase.from("universities").select("id", { count: "exact", head: true }),
-          supabase.from("courses").select("id", { count: "exact", head: true }),
+          supabase.from("universities").select("id", { count: "planned", head: true }),
+          supabase.from("courses").select("id", { count: "planned", head: true }),
           supabase.from("partner_registrations").select("id, agency_name, contact_first_name, contact_last_name, status, created_at").order("created_at", { ascending: false }),
           supabase.from("students").select("id, wbe_student_id, wb_student_id, full_name, status, partner_id, created_at").order("created_at", { ascending: false }),
-          supabase.from("blogs").select("id", { count: "exact", head: true }),
+          supabase.from("blogs").select("id", { count: "planned", head: true }),
           fetch(`${SUPABASE_URL}/rest/v1/partner_registrations?select=user_id,agency_name`, { headers }).then(r => r.json()),
           (supabase.from as any)("student_applications").select("id, status"),
         ]);

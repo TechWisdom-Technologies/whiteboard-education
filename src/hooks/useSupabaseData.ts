@@ -38,7 +38,7 @@ export function useTableData(table: TableName, options?: { select?: string; orde
           "Authorization": `Bearer ${authToken}`,
         };
         if (wantCount) {
-          headers["Prefer"] = "count=exact";
+          headers["Prefer"] = "count=planned";
         }
         const res = await fetch(url, { headers });
         return res;
@@ -46,7 +46,7 @@ export function useTableData(table: TableName, options?: { select?: string; orde
 
       const limit = 1000;
 
-      // 1. Fetch first page with count=exact to get batch 1 + total count in a single request
+      // 1. Fetch first page with count=planned (uses planner stats, avoids full-table COUNT(*) I/O)
       let firstRes = await fetchPage(0, token, true);
       if (firstRes.status === 401 && token !== SUPABASE_KEY) {
         token = SUPABASE_KEY;
@@ -63,7 +63,12 @@ export function useTableData(table: TableName, options?: { select?: string; orde
         return firstData;
       }
 
-      // Read total count from content-range header (e.g. "0-999/4365")
+      // If first batch has fewer than `limit` rows, all records are already loaded
+      if (firstData.length < limit) {
+        return firstData;
+      }
+
+      // Read planned count from content-range header (e.g. "0-999/4365")
       const contentRange = firstRes.headers.get("content-range");
       let totalCount = 0;
       if (contentRange && contentRange.includes("/")) {
@@ -71,12 +76,8 @@ export function useTableData(table: TableName, options?: { select?: string; orde
         totalCount = parseInt(totalStr, 10) || 0;
       }
 
-      // If all data fit in the first batch, return immediately (fastest path for 95% of tables)
-      if (firstData.length < limit || (totalCount > 0 && totalCount <= limit)) {
-        return firstData;
-      }
-
-      // 2. If there are more records and totalCount is known, fetch remaining batches IN PARALLEL!
+      // 2. If there are more records and planned totalCount is known, fetch remaining batches IN PARALLEL,
+      //    then check the tail in case reltuples slightly underestimated the real row count.
       if (totalCount > limit) {
         const offsets: number[] = [];
         for (let off = limit; off < totalCount; off += limit) {
@@ -97,7 +98,24 @@ export function useTableData(table: TableName, options?: { select?: string; orde
           })
         );
 
-        return [firstData, ...remainingPages].flat();
+        let combined = [firstData, ...remainingPages].flat();
+        let nextOffset = offsets[offsets.length - 1] + limit;
+        let lastBatchLen = remainingPages[remainingPages.length - 1]?.length ?? 0;
+
+        while (lastBatchLen === limit) {
+          let res = await fetchPage(nextOffset, token, false);
+          if (res.status === 401 && token !== SUPABASE_KEY) {
+            res = await fetchPage(nextOffset, SUPABASE_KEY, false);
+          }
+          if (!res.ok) break;
+          const tail = await res.json();
+          if (!Array.isArray(tail) || tail.length === 0) break;
+          combined = combined.concat(tail);
+          lastBatchLen = tail.length;
+          nextOffset += limit;
+        }
+
+        return combined;
       }
 
       // Fallback: If content-range was missing, paginate sequentially

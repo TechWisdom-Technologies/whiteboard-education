@@ -36,7 +36,7 @@ export function NotificationCenter() {
   const [items, setItems] = useState<PartnerNotification[]>([]);
 
   const loadNotifications = async () => {
-    if (!user) return;
+    if (!user?.id) return;
     const { data } = await supabase
       .from("partner_notifications")
       .select("id, student_id, title, message, type, read, created_at")
@@ -54,19 +54,34 @@ export function NotificationCenter() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
+
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        loadNotifications();
+      }, 400);
+    };
+
     const channel = supabase
       .channel(`partner-bell-${user.id}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "partner_notifications", filter: `partner_id=eq.${user.id}` },
-        () => loadNotifications()
+        scheduleRefresh
       )
       .subscribe();
 
-    const pollTimer = window.setInterval(loadNotifications, 15000);
+    // Throttled 2-minute fallback poll only while tab is visible
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadNotifications();
+      }
+    }, 120000);
 
     return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
       window.clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
@@ -83,6 +98,7 @@ export function NotificationCenter() {
       .eq("partner_id", user.id)
       .eq("read", false);
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
+    window.dispatchEvent(new CustomEvent("partner-notifications-updated"));
   };
 
   const markOneRead = async (id: string, e?: React.MouseEvent) => {
@@ -94,6 +110,7 @@ export function NotificationCenter() {
       .eq("id", id)
       .eq("partner_id", user.id);
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    window.dispatchEvent(new CustomEvent("partner-notifications-updated"));
   };
 
   const markOneUnread = async (id: string, e?: React.MouseEvent) => {
@@ -105,6 +122,7 @@ export function NotificationCenter() {
       .eq("id", id)
       .eq("partner_id", user.id);
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: false } : n)));
+    window.dispatchEvent(new CustomEvent("partner-notifications-updated"));
   };
 
   const handleNotificationClick = async (notification: PartnerNotification) => {

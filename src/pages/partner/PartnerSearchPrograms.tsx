@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useTableData } from "@/hooks/useSupabaseData";
 import { useNavigate } from "react-router-dom";
-import { matchesCourseDepartment, matchesCourseLevel, COURSE_LIST_SELECT } from "@/lib/courseFilters";
+import { STUDY_AREAS, matchesCourseDepartment, matchesCourseLevel, COURSE_LIST_SELECT } from "@/lib/courseFilters";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,6 +109,27 @@ export default function PartnerSearchPrograms() {
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [universities, setUniversities] = useState<Record<string, University>>({});
+  const { data: deptData = [] } = useTableData("departments", { orderBy: "name" });
+
+  const studyAreas = useMemo(() => {
+    const hasDbDepts = Array.isArray(deptData) && deptData.length > 0;
+    const set = new Set<string>(hasDbDepts ? [] : STUDY_AREAS);
+    if (deptData && Array.isArray(deptData)) {
+      deptData.forEach((d: any) => {
+        if (d.name && typeof d.name === "string" && d.name.trim()) {
+          set.add(d.name.trim());
+        }
+      });
+    }
+    if (courses && Array.isArray(courses)) {
+      courses.forEach((c: any) => {
+        if (c.category && typeof c.category === "string" && c.category.trim()) {
+          set.add(c.category.trim());
+        }
+      });
+    }
+    return Array.from(set).sort();
+  }, [deptData, courses]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -151,27 +173,49 @@ export default function PartnerSearchPrograms() {
         const pageSize = 1000;
         const { data: firstBatch, count } = await supabase
           .from("courses")
-          .select(COURSE_LIST_SELECT, { count: "exact" })
+          .select(COURSE_LIST_SELECT, { count: "planned" })
           .range(0, pageSize - 1);
 
         let allCourses: Course[] = (firstBatch as any) || [];
-        const totalCount = count || 4365;
+        const totalCount = count || 0;
 
-        if (totalCount > pageSize) {
-          const batchPromises = [];
-          for (let start = pageSize; start < totalCount; start += pageSize) {
-            batchPromises.push(
+        if ((firstBatch?.length ?? 0) === pageSize) {
+          const estimatedTotal = totalCount > pageSize ? totalCount : pageSize * 2;
+          const batchStarts: number[] = [];
+          for (let start = pageSize; start < estimatedTotal; start += pageSize) {
+            batchStarts.push(start);
+          }
+
+          const results = await Promise.all(
+            batchStarts.map((start) =>
               supabase
                 .from("courses")
                 .select(COURSE_LIST_SELECT)
                 .range(start, start + pageSize - 1)
-            );
-          }
-          const results = await Promise.all(batchPromises);
+            )
+          );
+
+          let lastBatchLen = 0;
           for (const res of results) {
             if (res.data && res.data.length > 0) {
               allCourses = allCourses.concat(res.data as any);
+              lastBatchLen = res.data.length;
+            } else {
+              lastBatchLen = 0;
             }
+          }
+
+          // Fetch any tail batches if planned count underestimated total rows
+          let nextStart = batchStarts[batchStarts.length - 1] + pageSize;
+          while (lastBatchLen === pageSize) {
+            const { data: tailData } = await supabase
+              .from("courses")
+              .select(COURSE_LIST_SELECT)
+              .range(nextStart, nextStart + pageSize - 1);
+            if (!tailData || tailData.length === 0) break;
+            allCourses = allCourses.concat(tailData as any);
+            lastBatchLen = tailData.length;
+            nextStart += pageSize;
           }
         }
 
@@ -342,16 +386,11 @@ export default function PartnerSearchPrograms() {
               <SelectTrigger className="h-9 text-xs border-gray-200">
                 <SelectValue placeholder="All Areas" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-h-72">
                 <SelectItem value="all">All Areas</SelectItem>
-                <SelectItem value="Business & Management">Business & Management</SelectItem>
-                <SelectItem value="Engineering">Engineering</SelectItem>
-                <SelectItem value="Computer Science & IT">Computer Science & IT</SelectItem>
-                <SelectItem value="Medicine & Health">Medicine & Health</SelectItem>
-                <SelectItem value="Architecture">Architecture</SelectItem>
-                <SelectItem value="Law">Law</SelectItem>
-                <SelectItem value="Education">Education</SelectItem>
-                <SelectItem value="Arts">Arts & Design</SelectItem>
+                {studyAreas.map((area) => (
+                  <SelectItem key={area} value={area}>{area}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

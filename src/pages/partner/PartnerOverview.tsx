@@ -74,7 +74,6 @@ export default function PartnerOverview() {
   const [partnerInfo, setPartnerInfo] = useState<any>(null);
   const [profile, setProfile] = useState<{ display_name: string; avatar_url: string }>({ display_name: "", avatar_url: "" });
   const [studentsData, setStudentsData] = useState<any[]>([]);
-  const [coursesCount, setCoursesCount] = useState(0);
   const [applicationsCount, setApplicationsCount] = useState(0);
   const [webinars, setWebinars] = useState<any[]>([]);
   const [accountManager, setAccountManager] = useState<any>(null);
@@ -181,22 +180,14 @@ export default function PartnerOverview() {
           setWebinars([]);
         }
 
-        // Fetch courses count
-        try {
-          const { count } = await supabase
-            .from("courses")
-            .select("*", { count: 'exact', head: true });
-          setCoursesCount(count || 0);
-        } catch (err) { console.error(err); }
-
-        // Fetch applications count
+        // Fetch applications list & count from returned rows (no extra full-table count query)
         if (students.length > 0) {
           const studentIds = students.map((s: any) => s.id);
           try {
-            const { data, count } = await (supabase.from as any)("student_applications")
-              .select("id, status, student_id", { count: 'exact' })
+            const { data } = await (supabase.from as any)("student_applications")
+              .select("id, status, student_id")
               .in("student_id", studentIds);
-            setApplicationsCount(count || 0);
+            setApplicationsCount(data?.length || 0);
             if (data) setApplicationsList(data);
           } catch (err) { console.error(err); }
         }

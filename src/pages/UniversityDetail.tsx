@@ -366,8 +366,7 @@ export default function UniversityDetail() {
     const matchesLevel = cLevel === "all" || 
       effLevel.toLowerCase().includes(cLevel) || 
       levelKey(effLevel).toLowerCase() === cLevel;
-    // Aligning category filter with the Overview table's logic
-    const matchesCategory = cCategory === "all" || matchesCourseDepartment(c, cCategory) || categoryKey(c.title).toLowerCase() === cCategory.toLowerCase();
+    const matchesCategory = cCategory === "all" || matchesCourseDepartment(c, cCategory);
     return matchesSearch && matchesLevel && matchesCategory;
   });
 

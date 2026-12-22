@@ -35,6 +35,12 @@ export const COURSE_LIST_SELECT =
   "id,title,university_id,campus,category,degree_level,duration,intake_months,offer_letter,class_type,course_type,tuition_fee,yearly_fees,entry_requirements,created_at";
 
 /**
+ * Explicit columns needed when rendering or editing a single course's full details.
+ */
+export const COURSE_DETAIL_SELECT =
+  "id,title,university_id,campus,category,degree_level,duration,intake_months,offer_letter,class_type,course_type,tuition_fee,yearly_fees,scholarship,other_fees,entry_requirements,entry_requirements_text,overview,curriculum,career_outcomes,created_at";
+
+/**
  * Extracts the effective annual tuition fee from a course record,
  * checking both numeric tuition_fee and yearly_fees schedule.
  */
@@ -168,11 +174,8 @@ const STOP_WORDS = new Set([
 ]);
 
 /**
- * Checks whether a course matches a selected department / field of study.
- * Matches by:
- * 1. Exact or substring match on course.category
- * 2. Standard area keywords on course.title or course.category
- * 3. Tokenized words fallback for custom/dynamic departments
+ * Checks whether a course strictly belongs to the selected department / study area.
+ * Courses with a null or empty `category` are excluded whenever a specific department filter is active.
  */
 export function matchesCourseDepartment(course: any, selectedDepartment: string): boolean {
   if (
@@ -185,60 +188,11 @@ export function matchesCourseDepartment(course: any, selectedDepartment: string)
   }
 
   const rawCat = typeof course?.category === "string" ? course.category.trim() : "";
-  const catLower = rawCat.toLowerCase();
-  const titleLower = typeof course?.title === "string" ? course.title.trim().toLowerCase() : "";
-  const targetLower = selectedDepartment.trim().toLowerCase();
-
-  // 1. Direct equality or substring match on category
-  if (catLower) {
-    if (catLower === targetLower || catLower.includes(targetLower) || targetLower.includes(catLower)) {
-      return true;
-    }
-
-    // Check alias normalization
-    const normalizedCat = CATEGORY_ALIASES[catLower];
-    const normalizedTarget = CATEGORY_ALIASES[targetLower];
-    if (normalizedCat && normalizedTarget && normalizedCat === normalizedTarget) {
-      return true;
-    }
+  if (!rawCat) {
+    return false;
   }
 
-  // 2. Standard Area Keywords lookup (covers cases where course.category is null/empty in DB)
-  // Check exact key in AREA_KEYWORDS or normalized alias
-  const aliasKey = CATEGORY_ALIASES[targetLower];
-  let keywords: string[] | undefined = AREA_KEYWORDS[selectedDepartment];
-  if (!keywords && aliasKey) {
-    // Find matching key in AREA_KEYWORDS
-    for (const [k, v] of Object.entries(AREA_KEYWORDS)) {
-      if (CATEGORY_ALIASES[k.toLowerCase()] === aliasKey) {
-        keywords = v;
-        break;
-      }
-    }
-  }
-
-  if (keywords && keywords.length > 0) {
-    const matched = keywords.some(
-      (kw) => titleLower.includes(kw) || (catLower && catLower.includes(kw))
-    );
-    if (matched) return true;
-  }
-
-  // 3. Fallback for custom/dynamically created departments (e.g. "Hospitality & Tourism", "Artificial Intelligence")
-  // Tokenize the selected department name and check if meaningful tokens appear in the course title or category
-  const tokens = targetLower
-    .split(/[\s&/,\-_+]+/)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
-
-  if (tokens.length > 0) {
-    const matchedToken = tokens.some(
-      (token) => titleLower.includes(token) || (catLower && catLower.includes(token))
-    );
-    if (matchedToken) return true;
-  }
-
-  return false;
+  return rawCat.toLowerCase() === selectedDepartment.trim().toLowerCase();
 }
 
 /**

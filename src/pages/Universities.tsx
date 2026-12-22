@@ -127,7 +127,8 @@ export default function Universities() {
   const { data: deptData = [] } = useTableData("departments", { orderBy: "name" });
 
   const fieldsOfStudy = useMemo(() => {
-    const set = new Set<string>(FIELDS_OF_STUDY);
+    const hasDbDepts = Array.isArray(deptData) && deptData.length > 0;
+    const set = new Set<string>(hasDbDepts ? [] : FIELDS_OF_STUDY);
     if (deptData && Array.isArray(deptData)) {
       deptData.forEach((d: any) => {
         if (d.name && typeof d.name === "string" && d.name.trim()) {

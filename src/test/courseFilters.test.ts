@@ -10,62 +10,31 @@ describe("courseFilters - matchesCourseDepartment", () => {
     expect(matchesCourseDepartment(course, "")).toBe(true);
   });
 
-  it("matches when course.category is set directly", () => {
+  it("matches when course.category is set directly (case-insensitive exact match)", () => {
     const course = { title: "Some Course", category: "Engineering" };
     expect(matchesCourseDepartment(course, "Engineering")).toBe(true);
     expect(matchesCourseDepartment(course, "engineering")).toBe(true);
     expect(matchesCourseDepartment(course, "Business & Management")).toBe(false);
+    expect(matchesCourseDepartment(course, "Civil Engineering")).toBe(false);
   });
 
-  it("matches category aliases (e.g. Engineering & Applied Sciences vs Engineering)", () => {
-    const course = { title: "Robotics", category: "Engineering & Applied Sciences" };
-    expect(matchesCourseDepartment(course, "Engineering")).toBe(true);
+  it("excludes courses when category is null, undefined, or empty string", () => {
+    expect(matchesCourseDepartment({ title: "Bachelor of Civil Engineering (Hons)", category: null }, "Engineering")).toBe(false);
+    expect(matchesCourseDepartment({ title: "Bachelor of Software Engineering (AI)", category: "" }, "Computer Science & IT")).toBe(false);
+    expect(matchesCourseDepartment({ title: "Bachelor of Business Administration", category: "   " }, "Business & Management")).toBe(false);
+    expect(matchesCourseDepartment({ title: "Bachelor of Laws (LLB)", category: undefined }, "Law")).toBe(false);
   });
 
-  it("infers department from title when course.category is null (Engineering)", () => {
-    const course = { title: "Bachelor of Civil Engineering (Hons)", category: null };
-    expect(matchesCourseDepartment(course, "Engineering")).toBe(true);
-    expect(matchesCourseDepartment(course, "Computer Science & IT")).toBe(false);
+  it("filters strictly by respective department without cross-department title keyword bleed", () => {
+    const businessWithAi = { title: "Digital Business & AI", category: "Business & Management" };
+    expect(matchesCourseDepartment(businessWithAi, "Business & Management")).toBe(true);
+    expect(matchesCourseDepartment(businessWithAi, "Computer Science & IT")).toBe(false);
   });
 
-  it("infers department from title when course.category is empty string (Computer Science & IT)", () => {
-    const course = { title: "Bachelor of Software Engineering (AI & Cyber Security)", category: "" };
-    expect(matchesCourseDepartment(course, "Computer Science & IT")).toBe(true);
-  });
-
-  it("infers Business & Management from BBA, MBA, or business keywords", () => {
-    const course1 = { title: "Bachelor of Business Administration (Hons)", category: null };
-    const course2 = { title: "Master of Business Administration (MBA)", category: null };
-    const course3 = { title: "Bachelor of Accounting and Finance", category: null };
-    expect(matchesCourseDepartment(course1, "Business & Management")).toBe(true);
-    expect(matchesCourseDepartment(course2, "Business & Management")).toBe(true);
-    expect(matchesCourseDepartment(course3, "Business & Management")).toBe(true);
-  });
-
-  it("infers Medicine & Health from MBBS, nursing, pharmacy, dental", () => {
-    const course1 = { title: "Bachelor of Pharmacy (Hons)", category: null };
-    const course2 = { title: "Bachelor of Dental Surgery", category: null };
-    const course3 = { title: "Bachelor of Nursing", category: null };
-    expect(matchesCourseDepartment(course1, "Medicine & Health")).toBe(true);
-    expect(matchesCourseDepartment(course2, "Medicine & Health")).toBe(true);
-    expect(matchesCourseDepartment(course3, "Medicine & Health")).toBe(true);
-  });
-
-  it("matches dynamically added custom departments (e.g. Hospitality & Tourism)", () => {
-    const course = { title: "Bachelor of International Tourism and Hospitality Management", category: null };
+  it("matches dynamically added custom departments when assigned", () => {
+    const course = { title: "Bachelor of International Tourism", category: "Hospitality & Tourism" };
     expect(matchesCourseDepartment(course, "Hospitality & Tourism")).toBe(true);
-  });
-
-  it("matches custom department like 'Biotechnology'", () => {
-    const course = { title: "BSc (Hons) in Medical Biotechnology", category: null };
-    expect(matchesCourseDepartment(course, "Biotechnology")).toBe(true);
-  });
-
-  it("does not match unrelated courses", () => {
-    const course = { title: "Bachelor of Laws (LLB)", category: null };
-    expect(matchesCourseDepartment(course, "Engineering")).toBe(false);
-    expect(matchesCourseDepartment(course, "Computer Science & IT")).toBe(false);
-    expect(matchesCourseDepartment(course, "Law")).toBe(true);
+    expect(matchesCourseDepartment(course, "Business & Management")).toBe(false);
   });
 });
 

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { COURSE_DETAIL_SELECT } from "@/lib/courseFilters";
 import { toast } from "sonner";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
@@ -523,7 +524,7 @@ export default function AdminCourseForm({ initialData, onCancel, onSuccess }: Ad
       if (initialData.id && (initialData.overview === undefined || initialData.curriculum === undefined)) {
         supabase
           .from("courses")
-          .select("*")
+          .select(COURSE_DETAIL_SELECT)
           .eq("id", initialData.id)
           .single()
           .then(({ data, error }) => {

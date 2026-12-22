@@ -5,7 +5,7 @@ import { MegaMenu } from "@/components/public/MegaMenu";
 import { PublicFooter } from "@/components/public/PublicFooter";
 import { useTableData } from "@/hooks/useSupabaseData";
 import { supabase } from "@/integrations/supabase/client";
-import { COURSE_LIST_SELECT } from "@/lib/courseFilters";
+import { COURSE_LIST_SELECT, COURSE_DETAIL_SELECT } from "@/lib/courseFilters";
 import { courses as mockCourses, universities as mockUniversities } from "@/data/mockData";
 import { getActiveIntake, generateSlug } from "@/lib/utils";
 
@@ -31,13 +31,16 @@ export default function CourseDetail() {
 
   useEffect(() => {
     if (!courseId) return;
+    if (singleCourse && (String(singleCourse.id) === String(courseId) || generateSlug(singleCourse.title) === courseId)) {
+      return;
+    }
     let isMounted = true;
     const fetchSingle = async () => {
       try {
         // 1. Match by Supabase UUID
         const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(courseId);
         if (isUUID) {
-          const { data } = await supabase.from("courses").select("*").eq("id", courseId).maybeSingle();
+          const { data } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).eq("id", courseId).maybeSingle();
           if (isMounted && data) {
             setSingleCourse(data);
             return;
@@ -46,7 +49,7 @@ export default function CourseDetail() {
 
         // 2. Match numeric ID (legacy mock data)
         if (/^\d+$/.test(courseId)) {
-          const { data } = await (supabase.from("courses") as any).select("*").eq("id", courseId).maybeSingle();
+          const { data } = await (supabase.from("courses") as any).select(COURSE_DETAIL_SELECT).eq("id", courseId).maybeSingle();
           if (isMounted && data) {
             setSingleCourse(data);
             return;
@@ -55,7 +58,7 @@ export default function CourseDetail() {
 
         // 3. Match title directly
         const clean = courseId.replace(/-/g, " ");
-        const { data: titleMatch } = await supabase.from("courses").select("*").ilike("title", clean).maybeSingle();
+        const { data: titleMatch } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).ilike("title", clean).maybeSingle();
         if (isMounted && titleMatch) {
           setSingleCourse(titleMatch);
           return;
@@ -64,7 +67,7 @@ export default function CourseDetail() {
         // 4. If slug stripped special characters (e.g. "Hons"), find ID from liveCourses list
         const matchedFromList = liveCourses.find((c: any) => generateSlug(c.title) === courseId || String(c.id) === String(courseId));
         if (matchedFromList?.id) {
-          const { data: fullById } = await supabase.from("courses").select("*").eq("id", matchedFromList.id).maybeSingle();
+          const { data: fullById } = await supabase.from("courses").select(COURSE_DETAIL_SELECT).eq("id", matchedFromList.id).maybeSingle();
           if (isMounted && fullById) {
             setSingleCourse(fullById);
             return;

@@ -32,17 +32,18 @@ export default function PartnerNotifications() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  const fetchNotifications = async () => {
-    if (!user) return;
-    setLoading(true);
+  const fetchNotifications = async (silent = false) => {
+    if (!user?.id) return;
+    if (!silent) setLoading(true);
     const { data, error } = await supabase
-      .from("partner_notifications" as any)
-      .select("*")
+      .from("partner_notifications")
+      .select("id, partner_id, student_id, title, message, type, read, created_at")
       .eq("partner_id", user.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .limit(100);
 
-    if (!error && data) setNotifications(data as unknown as Notification[]);
-    setLoading(false);
+    if (!error && data) setNotifications(data as Notification[]);
+    if (!silent) setLoading(false);
   };
 
   useEffect(() => {
@@ -52,20 +53,33 @@ export default function PartnerNotifications() {
   // Realtime subscription
   useEffect(() => {
     if (!user?.id) return;
+
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        fetchNotifications(true);
+      }, 400);
+    };
+
     const channel = supabase
       .channel(`partner-notifs-page-${user.id}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "partner_notifications", filter: `partner_id=eq.${user.id}` },
-        () => {
-          fetchNotifications();
-        }
+        scheduleRefresh
       )
       .subscribe();
 
-    const pollTimer = window.setInterval(fetchNotifications, 15000);
+    // Throttled 2-minute fallback poll only while tab is visible
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchNotifications(true);
+      }
+    }, 120000);
 
     return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
       window.clearInterval(pollTimer);
       supabase.removeChannel(channel);
     };
@@ -74,21 +88,23 @@ export default function PartnerNotifications() {
   const markAllRead = async () => {
     if (!user) return;
     await supabase
-      .from("partner_notifications" as any)
-      .update({ read: true } as any)
+      .from("partner_notifications")
+      .update({ read: true })
       .eq("partner_id", user.id)
       .eq("read", false);
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    window.dispatchEvent(new CustomEvent("partner-notifications-updated"));
   };
 
   const markRead = async (id: string) => {
     if (!user) return;
     await supabase
-      .from("partner_notifications" as any)
-      .update({ read: true } as any)
+      .from("partner_notifications")
+      .update({ read: true })
       .eq("id", id)
       .eq("partner_id", user.id);
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    window.dispatchEvent(new CustomEvent("partner-notifications-updated"));
   };
 
   const handleNotificationClick = async (notification: Notification) => {

@@ -105,7 +105,7 @@ const coursesList = Array.isArray(moreInfo)
         
         // If we only have courseId, fetch course to get universityId
         if (courseId && !uId) {
-          const { data: cData } = await supabase.from("courses").select("*").eq("id", courseId).single();
+          const { data: cData } = await supabase.from("courses").select("id, title, university_id").eq("id", courseId).single();
           if (cData) {
             uId = cData.university_id;
             setForm(f => ({ ...f, target_course: cData.title }));

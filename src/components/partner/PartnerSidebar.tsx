@@ -99,18 +99,21 @@ export function PartnerSidebar() {
   }, [user?.id]);
 
   const loadUnreadCount = async () => {
-    if (!user) {
+    if (!user?.id) {
       setUnreadCount(0);
       return;
     }
 
-    const { count } = await supabase
+    const { data, error } = await supabase
       .from("partner_notifications")
-      .select("id", { count: "exact", head: true })
+      .select("id")
       .eq("partner_id", user.id)
-      .neq("read", true);
+      .eq("read", false)
+      .limit(100);
 
-    setUnreadCount(count || 0);
+    if (!error && data) {
+      setUnreadCount(data.length);
+    }
   };
 
   useEffect(() => {
@@ -118,20 +121,38 @@ export function PartnerSidebar() {
   }, [user?.id]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
+
+    let debounceTimer: number | undefined;
+    const scheduleRefresh = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        loadUnreadCount();
+      }, 400);
+    };
+
     const channel = supabase
       .channel(`partner-sidebar-unread-${user.id}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "partner_notifications", filter: `partner_id=eq.${user.id}` },
-        () => loadUnreadCount()
+        scheduleRefresh
       )
       .subscribe();
 
-    const pollTimer = window.setInterval(loadUnreadCount, 15000);
+    window.addEventListener("partner-notifications-updated", loadUnreadCount);
+
+    // Throttled 2-minute fallback poll only while tab is active
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadUnreadCount();
+      }
+    }, 120000);
 
     return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
       window.clearInterval(pollTimer);
+      window.removeEventListener("partner-notifications-updated", loadUnreadCount);
       supabase.removeChannel(channel);
     };
   }, [user?.id]);
